@@ -759,13 +759,30 @@ fn toolbar(app: &App, t: &Theme, lights: f32) -> El {
         .pr(6.0 + 2.0)
         .h(0.0)
         .a11y_hidden();
-    left = left.child(col().min_w(0.0).max_w(320.0).child(title_width).child(
+    // When the tools need the room, the name gives way to them, as a Mac window's title does:
+    // out of editing, a copy cut short with "…" covers the field, whose own text can only clip.
+    let editing = app.title.focused;
+    let ink = |c: Color| if editing { c } else { Color::TRANSPARENT };
+    let cut_title = (!editing).then(|| {
+        text(shown_title)
+            .font(font(15.0, 600.0))
+            .truncate()
+            .color(if app.title.text.is_empty() { t.faint } else { t.text })
+            .align_y(Align::Center)
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h(28.0)
+            .px(6.0)
+            .inert()
+            .a11y_hidden()
+    });
+    left = left.child(col().shrink().min_w(0.0).max_w(320.0).child(title_width).child(
         text_input(&app.title, font(15.0, 600.0))
             .key("title")
             .label("Table name")
-            .placeholder("Untitled", t.faint)
+            .placeholder("Untitled", ink(t.faint))
             .single_line()
-            .color(t.text)
+            .color(ink(t.text))
             .caret(t.accent, t.accent.alpha(0.25))
             .align_y(Align::Center)
             .no_focus_ring()
@@ -794,7 +811,7 @@ fn toolbar(app: &App, t: &Theme, lights: f32) -> El {
                     s.rename(tx);
                 }
             }),
-    ));
+    ).children(cut_title));
 
     let format_name = match app.shown_format() {
         Format::Auto => "Automatic",
@@ -836,6 +853,7 @@ fn toolbar(app: &App, t: &Theme, lights: f32) -> El {
         .w_full()
         .h(BAR_H)
         .items_center()
+        .gap(12.0)
         .pl(if lights > 0.0 { lights + 8.0 } else { 12.0 })
         .pr(12.0)
         .window_drag()
