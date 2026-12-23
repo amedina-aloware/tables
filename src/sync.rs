@@ -642,7 +642,7 @@ impl App {
     }
 
     pub fn place(&self) -> String {
-        (self.link.dir.as_deref()).map_or_else(|| "On This Mac".into(), place)
+        (self.link.dir.as_deref()).map_or_else(|| "On My Mac".into(), place)
     }
 
     pub fn place_menu(&self) -> PopupMenu {
@@ -650,7 +650,7 @@ impl App {
         let within = |root: &Path| here.is_some_and(|dir| dir.starts_with(root));
         let drives = drives();
         let mut menu = PopupMenu::new()
-            .item(PopupItem::new("local", "On This Mac Only").checked(here.is_none()))
+            .item(PopupItem::new("local", "On My Mac").checked(here.is_none()))
             .separator();
         for (name, root) in &drives {
             let id = format!("drive:{}", root.display());
