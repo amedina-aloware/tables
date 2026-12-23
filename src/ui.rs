@@ -216,9 +216,17 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, hair: f32, lights: f32) -> El {
             .map(|g| deleted_entry(app, t, &g.doc, store::KEEP_MS - (now - g.at)))
             .collect()
     } else {
-        (app.listed())
-            .map(|d| entry(app, t, d, d.id == *open, today))
-            .collect()
+        let mut rows = Vec::new();
+        let mut above = None;
+        for d in app.listed() {
+            // Without a pinned table to set apart, the list needs no headings.
+            if above != Some(d.pinned) && (d.pinned || above.is_some()) {
+                rows.push(heading(t, if d.pinned { "Pinned" } else { "Tables" }));
+            }
+            above = Some(d.pinned);
+            rows.push(entry(app, t, d, d.id == *open, today));
+        }
+        rows
     };
     let mut list = col()
         .key("list")
@@ -405,6 +413,17 @@ fn selected_fill(t: &Theme) -> Color {
     t.accent.alpha(if t.dark { 0.28 } else { 0.18 })
 }
 
+fn heading(t: &Theme, name: &str) -> El {
+    text(name.to_string())
+        .key(format!("heading-{name}"))
+        .font(font(12.0, 600.0))
+        .color(t.muted)
+        .w_full()
+        .px(10.0)
+        .pt(6.0)
+        .pb(2.0)
+}
+
 fn entry(app: &App, t: &Theme, d: &Doc, open: bool, today: f64) -> El {
     let title = if open {
         app.title.text.trim()
@@ -413,6 +432,7 @@ fn entry(app: &App, t: &Theme, d: &Doc, open: bool, today: f64) -> El {
     };
     let title = if title.is_empty() { "Untitled" } else { title };
     let (id, menu_id) = (d.id.clone(), d.id.clone());
+    let pin = if d.pinned { "Unpin" } else { "Pin" };
     let preview = preview(app, d, open);
     let e = col()
         .key(format!("table-{}", d.id))
@@ -434,10 +454,12 @@ fn entry(app: &App, t: &Theme, d: &Doc, open: bool, today: f64) -> El {
         .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
             let id = menu_id.clone();
             let menu = PopupMenu::new()
+                .item(PopupItem::new("pin", pin))
                 .item(PopupItem::new("duplicate", "Duplicate"))
                 .separator()
                 .item(PopupItem::new("delete", "Delete").destructive(true));
             tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match picked {
+                Some("pin") => s.pin_doc(&id),
                 Some("duplicate") => s.duplicate_doc(&id, tx),
                 Some("delete") => s.delete_doc(&id, tx),
                 _ => {}

@@ -19,6 +19,8 @@ pub struct Doc {
     pub title: String,
     /// Milliseconds since 1970, UTC.
     pub modified: i64,
+    /// Kept above the others in the list.
+    pub pinned: bool,
     pub sheet: Sheet,
     pub undo: Vec<(Sheet, Selection)>,
     pub redo: Vec<(Sheet, Selection)>,
@@ -48,6 +50,7 @@ impl Doc {
             id,
             title,
             modified,
+            pinned: false,
             sheet,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -71,6 +74,9 @@ impl Doc {
 pub struct Saved {
     pub title: String,
     pub modified: i64,
+    /// Left out unless set, so other tables read and hash as they did before there were pins.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     header: bool,
     widths: Vec<(u32, f32)>,
     cells: Vec<(u32, u32, String, Style)>,
@@ -81,6 +87,7 @@ impl Saved {
         Self {
             title: doc.title.clone(),
             modified: doc.modified,
+            pinned: doc.pinned,
             header: doc.sheet.header,
             widths: doc.sheet.widths().iter().map(|(c, w)| (*c, *w)).collect(),
             cells: doc
@@ -98,6 +105,14 @@ impl Saved {
 
     pub fn json(&self) -> String {
         serde_json::to_string(self).expect("a table has no maps with odd keys")
+    }
+
+    pub fn doc(self, id: &str) -> Doc {
+        let (title, modified, pinned) = (self.title.clone(), self.modified, self.pinned);
+        Doc {
+            pinned,
+            ..Doc::new(id.into(), title, modified, self.sheet())
+        }
     }
 
     pub fn sheet(self) -> Sheet {
@@ -127,11 +142,9 @@ fn key(id: &str) -> String {
 
 pub fn load(prefs: &Prefs) -> Option<Vec<Doc>> {
     let ids: String = prefs.get(IDS)?;
-    let docs = ids.split_whitespace().filter_map(|id| {
-        let saved = Saved::parse(&prefs.get::<String>(&key(id))?)?;
-        let (title, modified) = (saved.title.clone(), saved.modified);
-        Some(Doc::new(id.into(), title, modified, saved.sheet()))
-    });
+    let docs = ids
+        .split_whitespace()
+        .filter_map(|id| Some(Saved::parse(&prefs.get::<String>(&key(id))?)?.doc(id)));
     Some(docs.collect())
 }
 
@@ -213,8 +226,7 @@ pub fn load_deleted(prefs: &mut Prefs, now: i64) -> Vec<Deleted> {
         let saved = prefs.get::<String>(&key(id)).and_then(|s| Saved::parse(&s));
         match saved {
             Some(saved) if now - at < KEEP_MS => {
-                let (title, modified) = (saved.title.clone(), saved.modified);
-                let doc = Doc::new(id.into(), title, modified, saved.sheet());
+                let doc = saved.doc(id);
                 kept.push(Deleted { doc, at });
             }
             _ => drop(remove(prefs, id)),

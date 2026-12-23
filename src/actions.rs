@@ -219,6 +219,10 @@ impl App {
             "export" => self.export(tx),
             #[cfg(not(target_arch = "wasm32"))]
             "folder" => self.pick_place(id, tx),
+            "pin" => {
+                let id = self.doc().id.clone();
+                self.pin_doc(&id);
+            }
             "duplicate" => {
                 let id = self.doc().id.clone();
                 self.duplicate_doc(&id, tx);
@@ -636,6 +640,7 @@ pub fn total_menu() -> PopupMenu {
 }
 
 pub fn more_menu(app: &App) -> PopupMenu {
+    let pinned = app.doc().pinned;
     let m = PopupMenu::new()
         .item(PopupItem::new("header", "Keep First Row in View").checked(app.sheet().header))
         .separator();
@@ -646,6 +651,10 @@ pub fn more_menu(app: &App) -> PopupMenu {
         .item(PopupItem::new("export", "Export CSV…"));
     m.item(PopupItem::new("copy-csv", "Copy Table as CSV"))
         .separator()
+        .item(PopupItem::new(
+            "pin",
+            if pinned { "Unpin Table" } else { "Pin Table" },
+        ))
         .item(PopupItem::new("duplicate", "Duplicate Table"))
         .item(PopupItem::new("delete", "Delete Table").destructive(true))
 }

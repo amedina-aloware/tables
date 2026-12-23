@@ -48,6 +48,17 @@ impl Window {
         self.frames(2);
     }
 
+    /// Chooses an item from the menu a button opens.
+    fn pick(&mut self, key: &str, item: &str) {
+        self.click(key);
+        if rune::popup_menu_supported() {
+            self.rt.resolve_popup(Some(item)).unwrap();
+        } else {
+            self.click(&format!("menu-item-{item}"));
+        }
+        self.frames(2);
+    }
+
     /// The middle of a cell in the window, whether or not it holds anything.
     fn at(&self, name: &str) -> (f32, f32) {
         let p = pos(name);
@@ -303,13 +314,7 @@ fn a_menu_command_and_a_colour_apply_to_the_whole_selection() {
     let mut w = Window::blank();
     w.keys("0.5\n0.25\n");
     w.drag(w.at("A1"), w.at("A2"));
-    w.click("format");
-    if rune::popup_menu_supported() {
-        w.rt.resolve_popup(Some("percent")).unwrap();
-    } else {
-        w.click("menu-item-percent");
-    }
-    w.frames(2);
+    w.pick("format", "percent");
     assert_eq!((w.shown("A1"), w.shown("A2")), ("50%".into(), "25%".into()));
     w.click("fill-color");
     w.click("tint-Green");
@@ -494,6 +499,35 @@ fn a_saved_table_opens_as_it_was() {
     let back: Vec<Doc> = store::load(&prefs).unwrap();
     assert_eq!((back.len(), back[0].title.as_str()), (1, "Monthly Budget"));
     assert!(back[0].sheet == doc.sheet);
+}
+
+#[test]
+fn a_pinned_table_stays_above_the_others_until_unpinned() {
+    let mut w = Window::open();
+    let listed =
+        |w: &Window| -> Vec<String> { w.rt.state.listed().map(|d| d.id.clone()).collect() };
+    assert!(w.rt.find("heading-Tables").is_none());
+    w.click("table-books");
+    w.pick("more", "pin");
+    // An edit moves a table to the top of the others only.
+    w.click("table-trip");
+    w.keys("x\n");
+    assert_eq!(listed(&w), ["books", "trip", "budget", "mortgage"]);
+    let y = |w: &Window, key: &str| w.rt.find(key).unwrap().1;
+    assert!(y(&w, "heading-Pinned") < y(&w, "table-books"));
+    assert!(y(&w, "table-books") < y(&w, "heading-Tables"));
+    assert!(y(&w, "heading-Tables") < y(&w, "table-trip"));
+
+    // It is pinned the next time the app opens, and after being deleted and brought back.
+    let saved = store::load(&w.rt.state.prefs).unwrap();
+    assert!(saved.iter().all(|d| d.pinned == (d.id == "books")));
+    w.trackpad("row-of-books", &[(-60.0, 0.0); 4], true);
+    w.cmd('z');
+    assert_eq!(listed(&w)[0], "books");
+
+    w.pick("more", "pin");
+    assert_eq!(listed(&w), ["trip", "budget", "mortgage", "books"]);
+    assert!(w.rt.find("heading-Tables").is_none());
 }
 
 #[test]

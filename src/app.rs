@@ -360,6 +360,17 @@ impl App {
         }
     }
 
+    /// Pins a table above the others in the list, or lets it go back among them.
+    pub fn pin_doc(&mut self, id: &str) {
+        self.swipe.close();
+        if let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) {
+            doc.pinned = !doc.pinned;
+            store::save(&mut self.prefs, doc);
+            #[cfg(not(target_arch = "wasm32"))]
+            self.tables_saved();
+        }
+    }
+
     pub fn delete_doc(&mut self, id: &str, tx: &mut Tx) {
         self.swipe.close();
         self.settle(tx);
@@ -448,8 +459,7 @@ impl App {
     /// Replaces a table with a version from elsewhere, or adds it.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn take(&mut self, id: &str, saved: store::Saved) {
-        let (title, modified) = (saved.title.clone(), saved.modified);
-        let sheet = saved.sheet();
+        let new = saved.doc(id);
         let Some(i) = self.docs.iter().position(|d| d.id == id) else {
             // An edit elsewhere outlives deleting it here.
             if self.deleted.iter().any(|d| d.doc.id == id) {
@@ -457,18 +467,17 @@ impl App {
                 self.undeletes.retain(|u| u != id);
                 store::save_deleted(&mut self.prefs, &self.deleted);
             }
-            let doc = Doc::new(id.into(), title, modified, sheet);
-            store::save(&mut self.prefs, &doc);
-            self.docs.push(doc);
+            store::save(&mut self.prefs, &new);
+            self.docs.push(new);
             return;
         };
         if i == self.open && !self.is_renaming() {
-            self.title = TextEdit::new(title.clone());
+            self.title = TextEdit::new(new.title.clone());
         }
         let doc = &mut self.docs[i];
-        (doc.title, doc.modified) = (title, modified);
+        (doc.title, doc.modified, doc.pinned) = (new.title, new.modified, new.pinned);
         doc.undo
-            .push((std::mem::replace(&mut doc.sheet, sheet), doc.sel));
+            .push((std::mem::replace(&mut doc.sheet, new.sheet), doc.sel));
         doc.redo.clear();
         doc.select(doc.sel);
         store::save(&mut self.prefs, doc);
@@ -508,7 +517,8 @@ impl App {
         let docs: Box<dyn Iterator<Item = &Doc>> = if self.showing_deleted {
             Box::new(self.deleted.iter().map(|d| &d.doc))
         } else {
-            Box::new(self.docs.iter())
+            let pinned = self.docs.iter().filter(|d| d.pinned);
+            Box::new(pinned.chain(self.docs.iter().filter(|d| !d.pinned)))
         };
         docs.filter(move |d| {
             q.is_empty()

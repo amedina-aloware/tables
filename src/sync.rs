@@ -833,6 +833,23 @@ mod tests {
     }
 
     #[test]
+    fn a_pin_travels_and_other_tables_are_written_as_before() {
+        let shared = Shared::new("pin");
+        let (mut a, mut b) = (Mac::joined(&shared), Mac::joined(&shared));
+        a.app.pin_doc("trip");
+        a.sync();
+        b.sync();
+        assert!(b.doc("trip").unwrap().pinned);
+        assert!(!Saved::of(b.doc("books").unwrap()).json().contains("pinned"));
+
+        b.app.pin_doc("trip");
+        b.sync();
+        a.sync();
+        assert!(!a.doc("trip").unwrap().pinned);
+        assert_eq!((a.app.docs.len(), b.app.docs.len()), (4, 4));
+    }
+
+    #[test]
     fn a_table_changed_on_both_is_kept_twice_even_after_a_restart() {
         let shared = Shared::new("both");
         let (mut a, mut b) = (Mac::joined(&shared), Mac::joined(&shared));
